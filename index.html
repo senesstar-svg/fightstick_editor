@@ -1,0 +1,384 @@
+
+<style>
+#fs-root { padding: 0.5rem 0; font-family: var(--font-sans); }
+#toolbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 10px; padding: 8px 12px;
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md);
+  border: 0.5px solid var(--color-border-tertiary);
+}
+#toolbar button { font-size: 13px; padding: 5px 12px; cursor: pointer; border-radius: 6px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); }
+#toolbar button:hover { background: var(--color-background-secondary); }
+#toolbar button.active { background: #1a3a7a; color: #fff; border-color: #3a6aaa; }
+#toolbar select, #toolbar input[type=number] { font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); width: 64px; }
+#toolbar label { font-size: 12px; color: var(--color-text-secondary); }
+#fs-canvas {
+  position: relative; width: 560px; height: 280px;
+  border-radius: 14px; overflow: hidden;
+  background: #0a1a3a;
+  border: 2px solid #1a3a7a;
+  margin: 0 auto;
+  user-select: none;
+}
+#fs-bg { position: absolute; inset: 0; background: radial-gradient(ellipse at 40% 50%, #1a3aaa 0%, #0a1a3a 70%); border-radius: 12px; }
+#stick-area {
+  position: absolute; left: 115px; top: 140px;
+  width: 120px; height: 120px;
+  transform: translate(-50%, -50%);
+}
+#stick-back { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, #0d2060 40%, #061030 100%); border: 2px solid #1a3a7a; }
+#stick-ball {
+  position: absolute; width: 56px; height: 56px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e0e8ff, #8090c0 60%, #3040a0);
+  border: 2px solid #5060b0;
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  transition: transform 0.05s;
+}
+#stick-ball.moved { background: radial-gradient(circle at 35% 30%, #fffadd, #c0a820 60%, #806010); border-color: #c0a820; }
+.btn-circle {
+  position: absolute; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.15);
+  transform: translate(-50%, -50%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.5);
+  cursor: default; transition: filter 0.05s;
+}
+.btn-circle.pressed { filter: brightness(1.8) drop-shadow(0 0 6px currentColor); color: rgba(255,255,255,0.9); border-color: rgba(255,255,255,0.6); }
+.btn-circle.edit-mode { cursor: grab; outline: 2px dashed rgba(255,220,0,0.7); outline-offset: 3px; }
+.btn-circle.edit-mode:hover { outline-color: #ffd700; }
+.btn-circle.edit-mode.dragging { cursor: grabbing; outline-color: #ffd700; z-index: 50; }
+.btn-circle.selected-btn { outline: 2px solid #ffd700 !important; outline-offset: 3px; }
+#status-bar {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+  font-size: 11px; color: #ff4444; text-shadow: 0 0 6px #ff4444;
+  letter-spacing: 1px; font-weight: 600; white-space: nowrap; pointer-events: none;
+}
+#status-bar.connected { color: #44ff88; text-shadow: 0 0 6px #44ff88; }
+#edit-hint {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+  font-size: 11px; color: #ffd700; background: rgba(0,0,0,0.5);
+  padding: 3px 10px; border-radius: 20px; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 0.3s;
+}
+#edit-hint.show { opacity: 1; }
+#coords-bar {
+  margin-top: 8px; font-size: 12px; color: var(--color-text-secondary);
+  text-align: center; min-height: 18px;
+}
+#axes-info { text-align: center; font-size: 12px; color: var(--color-text-secondary); margin-top: 3px; }
+#prop-panel {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 8px; padding: 8px 12px;
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md);
+  border: 0.5px solid var(--color-border-tertiary);
+  font-size: 13px; color: var(--color-text-secondary);
+  min-height: 42px;
+}
+#prop-panel span.hint { font-size: 12px; color: var(--color-text-tertiary); }
+</style>
+
+<div id="fs-root">
+  <h2 class="sr-only">Fightstick Viewer مع وضع تعديل مواضع الأزرار</h2>
+
+  <div id="toolbar">
+    <button id="btn-play" class="active" onclick="setMode('play')"><i class="ti ti-player-play" aria-hidden="true"></i> تشغيل</button>
+    <button id="btn-edit" onclick="setMode('edit')"><i class="ti ti-edit" aria-hidden="true"></i> تعديل</button>
+    <button id="btn-add" onclick="addButton()" style="display:none"><i class="ti ti-plus" aria-hidden="true"></i> إضافة زر</button>
+    <button id="btn-del" onclick="deleteSelected()" style="display:none"><i class="ti ti-trash" aria-hidden="true"></i> حذف</button>
+    <span id="size-controls" style="display:none; align-items:center; gap:6px;">
+      <label>حجم:</label>
+      <input type="number" id="btn-size" min="20" max="100" step="2" value="52" oninput="resizeSelected(this.value)">
+    </span>
+    <span id="color-controls" style="display:none; align-items:center; gap:6px;">
+      <label>لون:</label>
+      <select id="btn-color" onchange="colorSelected(this.value)">
+        <option value="#e85050">أحمر</option>
+        <option value="#f0c040">أصفر</option>
+        <option value="#50c860">أخضر</option>
+        <option value="#4090e8">أزرق</option>
+        <option value="#a060e8">بنفسجي</option>
+        <option value="#e060a0">وردي</option>
+        <option value="#ffffff">أبيض</option>
+      </select>
+    </span>
+    <button id="btn-reset" onclick="resetLayout()" style="display:none"><i class="ti ti-refresh" aria-hidden="true"></i> إعادة تعيين</button>
+  </div>
+
+  <div id="fs-canvas">
+    <div id="fs-bg"></div>
+    <div id="stick-area">
+      <div id="stick-back"></div>
+      <div id="stick-ball"></div>
+    </div>
+    <div id="btn-area"></div>
+    <div id="edit-hint">اسحب الأزرار لتغيير مكانها</div>
+    <div id="status-bar">PRESS ANY BUTTON</div>
+  </div>
+
+  <div id="coords-bar">—</div>
+  <div id="prop-panel"><span class="hint">اختر وضع التعديل لتحريك الأزرار</span></div>
+  <div id="axes-info">Axes: —</div>
+</div>
+
+<script>
+const DEFAULT_LAYOUT = [
+  { x: 280, y: 130, w: 52, color: '#e85050', label: '1' },
+  { x: 335, y: 100, w: 52, color: '#f0c040', label: '2' },
+  { x: 395, y: 95,  w: 52, color: '#50c860', label: '3' },
+  { x: 455, y: 100, w: 52, color: '#4090e8', label: '4' },
+  { x: 270, y: 195, w: 52, color: '#e85050', label: '5' },
+  { x: 325, y: 165, w: 52, color: '#f0c040', label: '6' },
+  { x: 385, y: 160, w: 52, color: '#50c860', label: '7' },
+  { x: 445, y: 165, w: 52, color: '#4090e8', label: '8' },
+  { x: 400, y: 45,  w: 38, color: '#a060e8', label: '9' },
+  { x: 445, y: 42,  w: 38, color: '#e060a0', label: '10' },
+];
+
+let layout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
+let mode = 'play';
+let selectedIdx = -1;
+let dragging = false;
+let dragOffX = 0, dragOffY = 0;
+let activeGP = -1;
+
+const canvas = document.getElementById('fs-canvas');
+const btnArea = document.getElementById('btn-area');
+const stickBall = document.getElementById('stick-ball');
+const statusBar = document.getElementById('status-bar');
+const axesInfo  = document.getElementById('axes-info');
+const editHint  = document.getElementById('edit-hint');
+const coordsBar = document.getElementById('coords-bar');
+const propPanel = document.getElementById('prop-panel');
+const sizeInput = document.getElementById('btn-size');
+const colorSel  = document.getElementById('btn-color');
+
+const elBtns = [];
+
+function buildButtons() {
+  btnArea.innerHTML = '';
+  elBtns.length = 0;
+  layout.forEach((b, i) => {
+    const el = document.createElement('div');
+    el.className = 'btn-circle';
+    el.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.w}px;background:${b.color}44;border-color:${b.color}77;color:${b.color};`;
+    el.textContent = b.label;
+    el.dataset.idx = i;
+    el.addEventListener('mousedown', onBtnMouseDown);
+    el.addEventListener('touchstart', onBtnTouchStart, {passive: false});
+    btnArea.appendChild(el);
+    elBtns.push(el);
+  });
+}
+
+function updateBtnStyle(i) {
+  const b = layout[i];
+  const el = elBtns[i];
+  if (!el) return;
+  el.style.left = b.x + 'px';
+  el.style.top  = b.y + 'px';
+  el.style.width = b.w + 'px';
+  el.style.height = b.w + 'px';
+  el.style.background = b.color + '44';
+  el.style.borderColor = b.color + '77';
+  el.style.color = b.color;
+}
+
+function setMode(m) {
+  mode = m;
+  selectedIdx = -1;
+  document.getElementById('btn-play').classList.toggle('active', m === 'play');
+  document.getElementById('btn-edit').classList.toggle('active', m === 'edit');
+  ['btn-add','btn-del','btn-reset'].forEach(id => {
+    document.getElementById(id).style.display = (m === 'edit') ? '' : 'none';
+  });
+  document.getElementById('size-controls').style.display = (m === 'edit') ? 'flex' : 'none';
+  document.getElementById('color-controls').style.display = (m === 'edit') ? 'flex' : 'none';
+  editHint.classList.toggle('show', m === 'edit');
+  elBtns.forEach((el, i) => {
+    if (m === 'edit') el.classList.add('edit-mode');
+    else { el.classList.remove('edit-mode', 'selected-btn', 'dragging'); }
+  });
+  updatePropPanel();
+}
+
+function selectBtn(i) {
+  selectedIdx = i;
+  elBtns.forEach((el, idx) => el.classList.toggle('selected-btn', idx === i));
+  if (i >= 0) {
+    const b = layout[i];
+    sizeInput.value = b.w;
+    colorSel.value = b.color;
+    updatePropPanel();
+  }
+}
+
+function updatePropPanel() {
+  if (mode !== 'edit') {
+    propPanel.innerHTML = '<span class="hint">اختر وضع التعديل لتحريك الأزرار</span>';
+    return;
+  }
+  if (selectedIdx < 0) {
+    propPanel.innerHTML = '<span class="hint">انقر على زر لتحديده، ثم اسحبه</span>';
+    return;
+  }
+  const b = layout[selectedIdx];
+  propPanel.innerHTML = `<span style="color:var(--color-text-primary)">الزر ${b.label}</span>
+    <span style="color:var(--color-text-secondary)">X: <b>${b.x}</b></span>
+    <span style="color:var(--color-text-secondary)">Y: <b>${b.y}</b></span>
+    <span style="color:var(--color-text-secondary)">حجم: <b>${b.w}px</b></span>`;
+}
+
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = 560 / rect.width;
+  const scaleY = 280 / rect.height;
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: Math.round((clientX - rect.left) * scaleX),
+    y: Math.round((clientY - rect.top) * scaleY)
+  };
+}
+
+function onBtnMouseDown(e) {
+  if (mode !== 'edit') return;
+  const i = parseInt(e.currentTarget.dataset.idx);
+  selectBtn(i);
+  dragging = true;
+  const pos = getCanvasPos(e);
+  dragOffX = pos.x - layout[i].x;
+  dragOffY = pos.y - layout[i].y;
+  elBtns[i].classList.add('dragging');
+  e.preventDefault();
+}
+
+function onBtnTouchStart(e) {
+  if (mode !== 'edit') return;
+  const i = parseInt(e.currentTarget.dataset.idx);
+  selectBtn(i);
+  dragging = true;
+  const pos = getCanvasPos(e);
+  dragOffX = pos.x - layout[i].x;
+  dragOffY = pos.y - layout[i].y;
+  elBtns[i].classList.add('dragging');
+  e.preventDefault();
+}
+
+document.addEventListener('mousemove', e => {
+  if (!dragging || selectedIdx < 0) return;
+  const pos = getCanvasPos(e);
+  const nx = Math.max(0, Math.min(560, pos.x - dragOffX));
+  const ny = Math.max(0, Math.min(280, pos.y - dragOffY));
+  layout[selectedIdx].x = nx;
+  layout[selectedIdx].y = ny;
+  updateBtnStyle(selectedIdx);
+  coordsBar.textContent = `الزر ${layout[selectedIdx].label} — X: ${nx}, Y: ${ny}`;
+  updatePropPanel();
+});
+
+document.addEventListener('touchmove', e => {
+  if (!dragging || selectedIdx < 0) return;
+  const pos = getCanvasPos(e);
+  const nx = Math.max(0, Math.min(560, pos.x - dragOffX));
+  const ny = Math.max(0, Math.min(280, pos.y - dragOffY));
+  layout[selectedIdx].x = nx;
+  layout[selectedIdx].y = ny;
+  updateBtnStyle(selectedIdx);
+  coordsBar.textContent = `الزر ${layout[selectedIdx].label} — X: ${nx}, Y: ${ny}`;
+  updatePropPanel();
+  e.preventDefault();
+}, {passive: false});
+
+document.addEventListener('mouseup', () => {
+  if (dragging && selectedIdx >= 0) elBtns[selectedIdx].classList.remove('dragging');
+  dragging = false;
+});
+document.addEventListener('touchend', () => {
+  if (dragging && selectedIdx >= 0) elBtns[selectedIdx].classList.remove('dragging');
+  dragging = false;
+});
+
+function resizeSelected(v) {
+  if (selectedIdx < 0) return;
+  layout[selectedIdx].w = parseInt(v);
+  updateBtnStyle(selectedIdx);
+  updatePropPanel();
+}
+
+function colorSelected(v) {
+  if (selectedIdx < 0) return;
+  layout[selectedIdx].color = v;
+  updateBtnStyle(selectedIdx);
+}
+
+function addButton() {
+  const colors = ['#e85050','#f0c040','#50c860','#4090e8','#a060e8','#e060a0'];
+  const idx = layout.length;
+  layout.push({ x: 280, y: 140, w: 52, color: colors[idx % colors.length], label: String(idx + 1) });
+  buildButtons();
+  setMode('edit');
+  selectBtn(idx);
+}
+
+function deleteSelected() {
+  if (selectedIdx < 0) return;
+  layout.splice(selectedIdx, 1);
+  layout.forEach((b, i) => b.label = String(i + 1));
+  buildButtons();
+  setMode('edit');
+  selectedIdx = -1;
+  updatePropPanel();
+}
+
+function resetLayout() {
+  layout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
+  buildButtons();
+  setMode('edit');
+  selectedIdx = -1;
+  updatePropPanel();
+}
+
+window.addEventListener('gamepadconnected', e => {
+  activeGP = e.gamepad.index;
+  statusBar.textContent = 'CONNECTED';
+  statusBar.className = 'connected';
+});
+window.addEventListener('gamepaddisconnected', e => {
+  if (activeGP === e.gamepad.index) activeGP = -1;
+  statusBar.textContent = 'DISCONNECTED';
+  statusBar.className = '';
+});
+
+function loop() {
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = activeGP >= 0 ? gps[activeGP] : null;
+  if (gp && mode === 'play') {
+    statusBar.textContent = 'CONNECTED';
+    statusBar.className = 'connected';
+    gp.buttons.forEach((b, i) => {
+      if (i < elBtns.length) elBtns[i].classList.toggle('pressed', b.pressed);
+    });
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    stickBall.style.transform = `translate(calc(-50% + ${(ax*28).toFixed(1)}px), calc(-50% + ${(ay*28).toFixed(1)}px))`;
+    stickBall.classList.toggle('moved', Math.abs(ax) > 0.15 || Math.abs(ay) > 0.15);
+    let t = '';
+    for (let i = 0; i < Math.min(gp.axes.length, 6); i++) t += `A${i}:${gp.axes[i].toFixed(2)} `;
+    axesInfo.textContent = t;
+  } else if (!gp) {
+    stickBall.style.transform = 'translate(-50%, -50%)';
+    stickBall.classList.remove('moved');
+    if (mode === 'play') elBtns.forEach(el => el.classList.remove('pressed'));
+    axesInfo.textContent = 'Axes: —';
+  }
+  requestAnimationFrame(loop);
+}
+
+buildButtons();
+loop();
+setInterval(() => {
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < gps.length; i++) if (gps[i] && activeGP === -1) { activeGP = i; statusBar.textContent='CONNECTED'; statusBar.className='connected'; }
+}, 500);
+</script>
